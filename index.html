@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catalog Check • CSV review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#142f30;font:16px/1.5 system-ui}
+main{width:min(900px,92%);margin:6vh auto}header,section{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{font:bold 13px monospace;letter-spacing:1px}header span{color:#10735e}
+article{background:#123738;color:white;padding:clamp(20px,5vw,52px);border-radius:18px;margin:24px 0}
+h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.05em;margin:0;line-height:1.12}
+p{color:#cae0da;max-width:540px;margin:16px 0 28px}
+button{background:#bff790;border:none;color:#123738;font:bold 15px system-ui;padding:13px 20px;border-radius:8px;cursor:pointer}
+#demo{background:transparent;color:white;border:1px solid #92aba3;margin:8px 0}
+#save{background:#123738;color:white}small{display:block;margin-top:14px;color:#cae0da}
+div{overflow:auto;background:white;border-radius:12px}table{width:100%;border-collapse:collapse;text-align:left;font-size:15px}
+td,th{padding:15px;border-bottom:1px solid #e8ede9;overflow-wrap:anywhere}th{background:#e1ebe6}
+td:first-child{color:#965022;font-weight:bold}h2{font-size:19px}footer{margin:18px 0;color:#476562;font-size:14px}
+</style>
+<main>
+<header>◆ CATALOG CHECK <span>● OFFLINE</span></header>
+<article>
+<h1>Check your catalog<br>before you import.</h1>
+<p>Review simple WooCommerce products for duplicate SKUs, missing names and pricing errors. Your file stays in this browser.</p>
+<input hidden id="file" type="file" accept=".csv">
+<button id="choose">Choose CSV ↑</button> <button id="demo">Try sample data</button>
+<small>UTF-8 CSV · Up to 5 MB · SKU, Name, Regular price and optional Sale price</small>
+</article>
+<section><h2 role="status" id="status">Ready for a file</h2><button hidden id="save">Export JSON ↓</button></section>
+<div hidden id="results"><table><thead><tr><th>Record</th><th>SKU</th><th>Finding</th></tr></thead><tbody></tbody></table></div>
+<footer>Record 1 is the header. The table shows up to 100 findings. Export for the full report.</footer>
+</main>
+<script src="audit.js"></script>
+<script>
+const el = id => document.getElementById(id);
+let report;
+function review(source, label) {
+  el('results').hidden = el('save').hidden = true;
+  const body = document.querySelector('tbody');
+  body.replaceChildren();
+  try {
+    if (source instanceof Error) throw source;
+    report = audit(source);
+    el('status').textContent = label + ' · ' + report.total + ' products · ' + report.flagged + ' flagged';
+    for (const issue of report.issues.slice(0,100)) {
+      const row = body.insertRow();
+      for (const value of [issue.record, issue.sku || '—', issue.reason]) row.insertCell().textContent = value;
+    }
+    el('results').hidden = !report.flagged;
+    el('save').hidden = false;
+  } catch (error) { el('status').textContent = error.message; }
+}
+el('choose').onclick = () => el('file').click();
+el('file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+  if (file.size > 5000000) return review(Error('Choose a file under 5 MB'));
+  try { review(await file.text(), file.name); }
+  catch { review(Error('Could not read file')); }
+};
+el('demo').onclick = () => review(`SKU,Name,Regular price,Sale price
+BG-10,Canvas tote,1800,1500
+CP-20,Camp cap,900,990
+bg-10,Travel bag,3500,
+TS-04,,1200,
+MG-01,Stoneware mug,750,600`, 'Sample');
+el('save').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(report,null,2)], {type:'application/json'}));
+  link.download = 'catalog-report.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+</script>
+</html>
